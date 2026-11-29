@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+data/
+evidence/
+run/
+requirements-dev.txt
+test_*.py

@@ -136,7 +136,10 @@ def admin_config():
     changed = {}
     for key in ("w", "r"):
         if key in body:
-            v = int(body[key])
+            try:
+                v = int(body[key])
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "reason": f"{key} 必须是整数"}), 400
             if not 1 <= v <= state.CONFIG["n"]:
                 return jsonify(
                     {"ok": False, "reason": f"{key} 必须在 1..{state.CONFIG['n']}"}
@@ -144,7 +147,13 @@ def admin_config():
             state.CONFIG[key] = v
             changed[key] = v
     if "push_timeout" in body:
-        changed["push_timeout"] = replica.set_timeout(body["push_timeout"])
+        try:
+            timeout_val = float(body["push_timeout"])
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "reason": "push_timeout 必须是数字"}), 400
+        if timeout_val <= 0:
+            return jsonify({"ok": False, "reason": "push_timeout 必须大于 0"}), 400
+        changed["push_timeout"] = replica.set_timeout(timeout_val)
     # 故障注入参数（delay/jitter/dup/drop/pause/clock_offset）也走这里，
     # 不新增路由：现场演示时只需要记住一个地址。
     try:
@@ -214,6 +223,9 @@ def reset():
         {"active": False, "dirty": False, "finished": False, "source": None, "total": 0}
     )
     state.MIGRATION["done"] = set()
+    # 递增代号：正在跑的迁移后台线程发现代号变了会自动退出，
+    # 不会把数据写回下面刚清空的 WAL，污染下一场实验的起点。
+    state.MIGRATION["generation"] = state.MIGRATION.get("generation", 0) + 1
     if os.path.exists(state.WAL_PATH):
         open(state.WAL_PATH, "w", encoding="utf-8").close()
     state.log("RESET", f"cleared {n} keys，注入开关与迁移状态已复位")

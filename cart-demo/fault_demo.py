@@ -254,13 +254,13 @@ def s5_pause():
 
 def s6_clock():
     say("=" * 66)
-    say("S6  把 n2 的时钟拨快 60 秒：判定结果一个字都不变")
+    say("S6  把 n2 的时钟倒退 60 秒：判定结果一个字都不变")
     say("=" * 66)
     reset_all()
-    cfg_node("n2", clock_offset=60)
+    cfg_node("n2", clock_offset=-60)
 
     code, b, el = add("f6", "clock-1", port=PORTS["n2"])
-    say(f"  [1] 从 n2（时钟 +60s）加购 → HTTP {code} ack={b.get('ack')} vv={b.get('vv')}")
+    say(f"  [1] 从 n2（时钟 -60s）加购 → HTTP {code} ack={b.get('ack')} vv={b.get('vv')}")
 
     ts1, ts2 = last_ts("n1", "f6"), last_ts("n2", "f6")
     if ts1 and ts2:
@@ -282,13 +282,13 @@ def s6_clock():
         and r.get("reason") == "stale"
         and ts1 is not None
         and ts2 is not None
-        and 55 <= (ts2 - ts1) <= 65
+        and -65 <= (ts2 - ts1) <= -55
     )
     say("      结论：时钟差了 60 秒，n2 依然按版本向量把旧消息判成 stale 丢弃。")
     say("            想知道\"如果当初用时间戳会怎样\"，跑 python lww_vs_vv.py")
     cfg_node("n2", clock_offset=0)
     say("")
-    record("S6 时钟偏移", ok, "ts 相差约 60s，但旧消息仍按 vv 判为 stale 丢弃")
+    record("S6 时钟偏移", ok, "ts 倒退约 60s，但旧消息仍按 vv 判为 stale 丢弃")
     say("")
 
 

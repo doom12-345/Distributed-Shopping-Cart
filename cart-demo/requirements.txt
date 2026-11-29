@@ -1,0 +1,4 @@
+flask>=3.0
+requests>=2.31
+# evidence.py 画证据图要用 PIL，缺了会在 import 阶段报 No module named 'PIL'
+pillow>=10.0

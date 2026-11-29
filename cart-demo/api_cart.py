@@ -39,7 +39,17 @@ def add_item(uid):
     """
     body = request.get_json(force=True, silent=True) or {}
     item = body.get("item", "i001")
-    delta = int(body.get("delta", 1))
+    try:
+        delta = int(body.get("delta", 1))
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "reason": "bad_delta"}), 400
+    # G-Counter 用 max 合并，默认基线 0，负数会被对端忽略导致 vv 前进但数据没到。
+    # 与 CAS 保持一致：只支持增加，减少需要 PN-counter（见报告局限）。
+    if delta <= 0:
+        return jsonify(
+            {"ok": False, "reason": "add_only_increase",
+             "note": "G-Counter 只支持增加；减少需要 PN-counter 双计数器"}
+        ), 400
     msg_id = body.get("msg_id")
 
     with state.uid_lock(uid):
@@ -189,13 +199,16 @@ def cas_update(uid):
                 }
             )
 
-        # 先把别的副本的最新状态合并进来，保证"比较"是基于全量事实
+        # 先把别的副本的最新状态合并进来，保证"比较"是基于全量事实。
+        # 修复：在临时副本上比较，不直接改 STORE 真实对象。
+        # 原先 409 分支会在 merge 之后直接 return，内存变了却没写 WAL，
+        # 进程一重启就回退到合并前的旧值（vv 也回退），读修复依据失真。
         local = wire(state.STORE.get(uid, new_cart()))
         g = quorum.gather(uid, local, state.CONFIG["r"])
-        cart = state.STORE.setdefault(uid, new_cart())
-        merge_cart(cart, g["merged"]["cnt"], g["merged"]["vv"])
+        candidate = wire(local)
+        merge_cart(candidate, g["merged"]["cnt"], g["merged"]["vv"])
 
-        cur = total(cart).get(item, 0)
+        cur = total(candidate).get(item, 0)
 
         if expect is not None and cur != int(expect):
             state.log("CAS-409", f"uid={uid} {item} 期望 {expect} 实际 {cur}，冲突")
@@ -209,13 +222,13 @@ def cas_update(uid):
                     "item": item,
                     "expect": int(expect),
                     "actual": cur,
-                    "items": total(cart),
-                    "vv": cart["vv"],
+                    "items": total(candidate),
+                    "vv": candidate["vv"],
                 }
             ), 409
 
-        if expect_vv is not None and cart["vv"] != expect_vv:
-            state.log("CAS-409", f"uid={uid} 版本向量已变 {expect_vv} -> {cart['vv']}")
+        if expect_vv is not None and candidate["vv"] != expect_vv:
+            state.log("CAS-409", f"uid={uid} 版本向量已变 {expect_vv} -> {candidate['vv']}")
             return jsonify(
                 {
                     "ok": False,
@@ -224,10 +237,13 @@ def cas_update(uid):
                     "uid": uid,
                     "node": state.NODE_ID,
                     "expect_vv": expect_vv,
-                    "actual_vv": cart["vv"],
+                    "actual_vv": candidate["vv"],
                 }
             ), 409
 
+        # 比较通过才把合并结果写回真实 STORE——此时马上写 WAL，内存与磁盘一致
+        cart = state.STORE.setdefault(uid, new_cart())
+        merge_cart(cart, candidate["cnt"], candidate["vv"])
         add_local(cart, item, delta, state.NODE_ID)
         cart["vv"] = vv_tick(cart["vv"], state.NODE_ID)
         state.wal_append(

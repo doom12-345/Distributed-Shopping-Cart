@@ -510,7 +510,7 @@ def e5():
 
 # ---------------------------------------------------------------- E6
 def e6():
-    predict = "同一 key 承受全部请求时不能丢数；延迟会上升，但正确性不受影响"
+    predict = "一半请求压在同一个 key 上不能丢数；延迟会上升，但正确性不受影响"
     head("E6", "某个 key 占据 50% 的请求", predict)
     c.reset()
 
@@ -535,22 +535,20 @@ def e6():
     def p95(ms):
         return ms[max(0, int(len(ms) * 0.95) - 1)] if ms else 0
 
-    # 场景 A：30 个请求全打同一个购物车（热点）
+    # 修复：老师要求"某个 key 占 50% 的请求"，原来做成了"100% 热点 vs 分散"
+    # 两组独立实验，没有任何一组是 50%。改成一次混合负载：
+    # 60 个并发里 30 个打 uid=hot（正好 50%），另 30 个分散到 10 个 uid。
     hot = [("hot", i) for i in range(30)]
-    el_hot, ms_hot, res_hot = burst(hot, "hot")
-    n_hot = c.items_of(c.state("n1"), "hot")
-    say(f"  [1] 30 个并发请求全部打 uid=hot：总耗时 {el_hot:.2f}s，"
-        f"p50={ms_hot[len(ms_hot)//2]:.0f}ms p95={p95(ms_hot):.0f}ms")
-    say(f"      结果：{n_hot}（应为 30 件，一件不丢）")
-    say("")
-
-    # 场景 B：同样 30 个请求，分散到 10 个购物车
     spread = [(f"sp{i % 10}", i) for i in range(30)]
-    el_sp, ms_sp, res_sp = burst(spread, "sp")
+    mixed = hot + spread
+    el, ms_all, res_all = burst(mixed, "mix")
+
+    n_hot = c.items_of(c.state("n1"), "hot")
     per_sp = {f"sp{i}": c.items_of(c.state("n1"), f"sp{i}") for i in range(10)}
-    say(f"  [2] 同样 30 个请求分散到 10 个 uid：总耗时 {el_sp:.2f}s，"
-        f"p50={ms_sp[len(ms_sp)//2]:.0f}ms p95={p95(ms_sp):.0f}ms")
-    say(f"      结果：每个 uid 应为 3 件 → {sorted({v.get(ITEM) for v in per_sp.values()})}")
+    say(f"  [1] 60 个并发请求：30 个打 uid=hot（占 50%），另 30 个分散到 10 个 uid")
+    say(f"      总耗时 {el:.2f}s，整体 p50={ms_all[len(ms_all)//2]:.0f}ms p95={p95(ms_all):.0f}ms")
+    say(f"  [2] hot 结果：{n_hot}（应为 30 件，一件不丢）")
+    say(f"      分散结果：每个 uid 应为 3 件 → {sorted({v.get(ITEM) for v in per_sp.values()})}")
     say("")
     say("      读法：加购的锁只覆盖本地写入（毫秒级），所以热点下延迟不会爆炸；")
     say("            真正的单点在 CAS 的归属副本裁决，见 E7 的代价说明。")
@@ -559,14 +557,14 @@ def e6():
 
     ok = (n_hot == {ITEM: 30}
           and all(v == {ITEM: 3} for v in per_sp.values())
-          and all(r["http"] == 200 for r in res_hot + res_sp))
-    actual = (f"热点 uid 30 并发：{el_hot:.2f}s，p95 {p95(ms_hot):.0f}ms，最终 {n_hot}；"
-              f"分散 10 个 uid：{el_sp:.2f}s，p95 {p95(ms_sp):.0f}ms，每个 3 件；均无丢数")
+          and all(r["http"] == 200 for r in res_all))
+    actual = (f"60 并发中 hot 占 50%（30 个）：p95 {p95(ms_all):.0f}ms，最终 {n_hot}；"
+              f"另 30 个分散到 10 个 uid，每个 3 件；均无丢数")
     before = "三节点在线，空购物车"
     say("")
     return emit("E6", "某个key占据50%的请求", before, predict,
-                "30 并发全打 1 个 uid vs 分散 10 个 uid", "各 30 次加购",
-                actual, ok, "按 uid 分锁 → 同一 uid 串行但锁内只有本地写；热点是延迟问题不是正确性问题")
+                "60 并发：30 打 hot + 30 分散", "hot 占 50%",
+                actual, ok, "按 uid 分锁 → 同一 uid 串行但锁内只有本地写；50% 热点是延迟问题不是正确性问题")
 
 
 # ---------------------------------------------------------------- E7
@@ -621,16 +619,18 @@ def e7():
 
 # ---------------------------------------------------------------- E8
 def e8():
-    predict = "n2 时间戳偏 60s，但判定完全不变：旧消息照样被判 stale"
-    head("E8", "系统时间突然前进一分钟", predict)
+    predict = "n2 时间戳倒退 60s，但判定完全不变：旧消息照样被判 stale"
+    head("E8", "系统时间突然倒退一分钟", predict)
     c.reset()
 
-    c.config(nodes=["n2"], clock_offset=60)
+    # 负值代表往回拨。老师给的是"倒退"，正向偏移证明不了这件事：
+    # 时钟超前后到达的旧消息会被时间戳判成"更新"，那才是真实风险。
+    c.config(nodes=["n2"], clock_offset=-60)
     r = c.add("u8", ITEM, msg_id="e8-a", node="n2")
     ts1, ts2 = wal_last_ts("n1", "u8"), wal_last_ts("n2", "u8")
     # 保留一位小数：原始浮点是 59.99140453338623 这种，写进记录表很难看
     diff = round(ts2 - ts1, 1) if (ts1 and ts2) else None
-    say(f"  [1] 从 n2（时钟 +60s）加购：HTTP {r['http']} ack={r['ack']} vv={r['vv']}")
+    say(f"  [1] 从 n2（时钟 -60s，即往回拨一分钟）加购：HTTP {r['http']} ack={r['ack']} vv={r['vv']}")
     say(f"      同一条数据在两边 WAL 的时间戳：n1={ts1} n2={ts2} 差 {diff}s")
     say("")
 
@@ -643,21 +643,24 @@ def e8():
     after = c.items_of(c.state("n2"), "u8")
     say(f"      → n2 现在：{after}（那 5 件没被写进来）")
     say("")
-    say("      回答「为什么不能用物理时钟」：时间戳乱了 60 秒，判定一个字没变，")
+    say("      回答「为什么不能用物理时钟」：时间戳倒退了 60 秒，判定一个字没变，")
     say("      因为判新旧只比版本向量。想看「用时间戳会怎样」，跑 python lww_vs_vv.py")
     say("")
     shoot("E8", "E8_clock", "u8", predict)
 
+    # diff 必须是负的：n2 的时钟往回拨了，它写进 WAL 的 ts 应该比 n1 早约 60 秒。
+    # 用区间而不是 abs，是为了确认偏移方向真的反了 —— 只判绝对值的话，
+    # 代码里把 -60 写回 60 也能通过，那就测不到"倒退"。
     ok = (body.get("applied") is False and body.get("reason") == "stale"
-          and diff is not None and 55 <= diff <= 65 and after == {ITEM: 1})
-    actual = (f"两边 WAL 的 ts 相差 {diff}s；vv={{}} 的旧消息仍判 stale（cmp={body.get('cmp')}）；"
+          and diff is not None and -65 <= diff <= -55 and after == {ITEM: 1})
+    actual = (f"两边 WAL 的 ts 相差 {diff}s（n2 更早）；vv={{}} 的旧消息仍判 stale（cmp={body.get('cmp')}）；"
               f"n2 保持 {after}")
     before = "三节点在线，空购物车 u8"
     c.config(nodes=["n2"], clock_offset=0)
     say("")
-    return emit("E8", "系统时间突然前进一分钟", before, predict,
-                "n2 clock_offset=60 + 发一条 vv={} 旧消息", "写入 + 旧消息投递",
-                actual, ok, "判新旧用版本向量（因果）而非时间戳；时钟偏移只影响 WAL 的 ts")
+    return emit("E8", "系统时间突然倒退一分钟", before, predict,
+                "n2 clock_offset=-60 + 发一条 vv={} 旧消息", "写入 + 旧消息投递",
+                actual, ok, "判新旧用版本向量（因果）而非时间戳；时钟回拨只影响 WAL 的 ts")
 
 
 # ---------------------------------------------------------------- E9

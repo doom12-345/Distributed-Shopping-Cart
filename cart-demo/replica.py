@@ -77,9 +77,16 @@ def _call(method, url, payload, timeout):
     if faults.should_drop():
         return "dropped", None
 
-    result = (None, None)
+    last = (None, None)
     # dup > 1 时同一条消息连发多次。接收方的 msg_id 去重表负责挡住重复生效，
     # 所以这里可以放心重复发 —— 这正是实验 2 要演示的东西。
+    #
+    # 修复：任一次 200 就算成功，后一次的超时/失败不能覆盖已经拿到的确认。
+    # 接收端幂等，所以"第一次已写入、第二次超时"时数据确实到了对方；
+    # 若把最终结果记成 timeout，quorum 会少算一个 ack，W=2 明明够了却返回 503。
+    # 注意必须跑满次数、不能一成功就 break：实验 2 要靠三次到达来验证 DEDUP 命中。
+    ok_result = None
+    last = (None, None)
     for _ in range(faults.dup_times()):
         try:
             r = requests.request(method, url, json=payload, timeout=timeout)
@@ -89,12 +96,16 @@ def _call(method, url, payload, timeout):
                     body = r.json()
                 except ValueError:
                     body = {}
-            result = (r.status_code, body)
+                ok_result = (200, body)  # 记住成功，但继续重发以产生 DEDUP 证据
+            else:
+                last = (r.status_code, body)
         except requests.exceptions.Timeout:
-            result = ("timeout", None)
+            if last[0] is None:
+                last = ("timeout", None)
         except Exception as e:
-            result = (type(e).__name__, None)
-    return result
+            if last[0] is None:
+                last = (type(e).__name__, None)
+    return ok_result if ok_result is not None else last
 
 
 def push_to(name, uid, cnt, vv, msg_id, timeout=None):

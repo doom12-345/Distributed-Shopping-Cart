@@ -63,6 +63,10 @@ def progress():
     }
 
 
+def _current_generation():
+    return state.MIGRATION.get("generation", 0)
+
+
 def start(source=None, batch=2, delay=0.0):
     """开始或继续迁移。返回 (是否启动, 原因)。
 
@@ -94,13 +98,22 @@ def start(source=None, batch=2, delay=0.0):
     state.MIGRATION["finished"] = False
     state.log("MIGRATE", f"开始从 {source} 迁移，每批 {batch} 个，批间停顿 {delay}s")
 
-    threading.Thread(target=_run, args=(source, batch, delay), daemon=True).start()
+    threading.Thread(
+        target=_run, args=(source, batch, delay, _current_generation()), daemon=True
+    ).start()
     return True, ""
 
 
-def _run(source, batch, delay):
-    """迁移主循环。跑在后台线程里，所以接口能立刻返回，也才能在中途杀进程。"""
+def _run(source, batch, delay, generation):
+    """迁移主循环。跑在后台线程里，所以接口能立刻返回，也才能在中途杀进程。
+
+    generation 是启动时的状态代号；期间若有人调用 /admin/reset，代号会变，
+    本线程立即退出，不再往刚清空的 WAL 里写迁移记录。
+    """
     try:
+        if generation != _current_generation():
+            state.log("MIGRATE", "迁移已被 reset 取消，线程退出")
+            return
         keys = replica.fetch_keys(source)
         if keys is None:
             state.log("MIGRATE", f"拉取 {source} 的 key 列表失败，迁移未开始")
@@ -121,6 +134,9 @@ def _run(source, batch, delay):
         for i in range(0, len(remain), batch):
             chunk = remain[i : i + batch]
             for uid in chunk:
+                if generation != _current_generation():
+                    state.log("MIGRATE", "迁移已被 reset 取消，线程退出")
+                    return
                 data = replica.fetch_from(source, uid)
                 if not data:
                     state.log("MIGRATE", f"uid={uid} 拉取失败，跳过（下次续传会再试）")
@@ -143,10 +159,19 @@ def _run(source, batch, delay):
             if delay > 0 and i + batch < len(remain):
                 time.sleep(delay)
 
-        state.wal_append({"op": "migrate_end", "ts": state.now()})
-        state.MIGRATION["dirty"] = False
-        state.MIGRATION["finished"] = True
-        state.log("MIGRATE", f"迁移完成，本地共 {len(state.STORE)} 个 key，ready 恢复")
+        # 只有全部 key 都迁成功才写 end、才把 ready 放开。
+        # 修复：原先拉取失败只是 continue 跳过，循环走完仍无条件写 end，
+        # 于是"有 key 没迁到"却对外宣称迁移完成——正是实验 5 要防的半截状态。
+        unfinished = len(keys) - len(done)
+        if unfinished > 0:
+            state.MIGRATION["dirty"] = True
+            state.MIGRATION["finished"] = False
+            state.log("MIGRATE", f"有 {unfinished} 个 key 未迁成功，ready 保持 false，下次续传会重试")
+        else:
+            state.wal_append({"op": "migrate_end", "ts": state.now()})
+            state.MIGRATION["dirty"] = False
+            state.MIGRATION["finished"] = True
+            state.log("MIGRATE", f"迁移完成，本地共 {len(state.STORE)} 个 key，ready 恢复")
     except Exception as e:  # 线程里的异常不能吞掉，要留痕
         state.log("MIGRATE", f"迁移异常中断：{type(e).__name__} {e}")
     finally:
