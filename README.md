@@ -25,7 +25,7 @@
 需要 Python 3.9 以上。
 
 ```
-pip install flask requests pytest
+pip install -r cart-demo/requirements-dev.txt
 cd cart-demo
 python -m pytest -q
 python run_all_experiments.py
@@ -37,7 +37,18 @@ python run_all_experiments.py
 
 跑完在 `cart-demo/evidence/` 下有三样东西：填好的记录表 csv，过程日志 txt，三个节点各自的原始日志目录，文件名都带时间戳。
 
-想手动点着看，双击 `cart-demo/run/start_all.bat`，三个节点各占一个窗口。
+想手动点着看，双击 `cart-demo/run/start_all.bat`，三个节点各占一个窗口。这个脚本是 Windows 批处理。
+
+### 用 Docker 起三副本
+
+```
+docker compose up --build -d
+curl -s localhost:8001/debug/health
+```
+
+三个容器分别是 n1 到 n3，映射到宿主机的 8001 到 8003，数据卷各自独立，容器重建不丢。停掉用 `docker compose down`，连数据一起清掉在后面加 `-v`。
+
+九项实验要真的杀进程再重启，容器里跑不了，所以故障实验仍然走上面那套本地方式。Docker 只用来跑服务本身。
 
 ## 目录
 
@@ -56,6 +67,9 @@ cart-demo/
   run_all_experiments.py  九项自动执行
   test_*.py               28 条单元测试
   run/start_all.bat       手动演示用，起三个窗口
+  requirements.txt        运行依赖，含画证据图用的 Pillow
+  Dockerfile              单节点镜像，靠环境变量区分身份
+docker-compose.yml        三节点编排，端口 8001 到 8003
 ```
 
 另有一组演示脚本，测单个机制用：
