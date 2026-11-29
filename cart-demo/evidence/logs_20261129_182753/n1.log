@@ -1,0 +1,116 @@
+启动 n1  端口 8001  quorum {'n': 3, 'w': 2, 'r': 2}
+副本列表 {'n1': ('127.0.0.1', 8001), 'n2': ('127.0.0.1', 8002), 'n3': ('127.0.0.1', 8003)}
+日志文件 D:\study\bingxing\cart-demo\data\n1.log
+[n1] 18:27:56 WAL      重放 8 条记录，恢复 4 个购物车，去重表 8 条
+ * Serving Flask app 'node'
+ * Debug mode: off
+[n1] 18:27:56 RESET    cleared 4 keys，注入开关与迁移状态已复位
+[n1] 18:27:56 RESET    cleared 0 keys，注入开关与迁移状态已复位
+[n1] 18:27:56 ADD      uid=u1 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:00 ADD      uid=u1 i001+1 ack=2 items={'i001': 2} vv={'n1': 2} failed=['n3']
+[n1] 18:28:04 READ     uid=u1 items={'i001': 2} vv={'n1': 2} sources=['n1', 'n2']
+[n1] 18:28:06 RESET    cleared 1 keys，注入开关与迁移状态已复位
+[n1] 18:28:06 RESET    cleared 0 keys，注入开关与迁移状态已复位
+[n1] 18:28:06 CONFIG   updated {'push_timeout': 2.0, 'drop': 1.0} -> {'n': 3, 'w': 2, 'r': 2}  faults={'delay': 0.0, 'jitter': 0.0, 'dup': 1, 'drop': 1.0, 'pause': 0.0, 'clock_offset': 0.0}
+[n1] 18:28:06 W-FAIL   uid=u2 i001+1 ack=1<W=2 本地已写但未达 quorum
+[n1] 18:28:06 CONFIG   updated {'drop': 0.0} -> {'n': 3, 'w': 2, 'r': 2}  faults={'delay': 0.0, 'jitter': 0.0, 'dup': 1, 'drop': 0.0, 'pause': 0.0, 'clock_offset': 0.0}
+[n1] 18:28:07 CONFIG   updated {'dup': 3} -> {'n': 3, 'w': 2, 'r': 2}  faults={'delay': 0.0, 'jitter': 0.0, 'dup': 3, 'drop': 0.0, 'pause': 0.0, 'clock_offset': 0.0}
+[n1] 18:28:07 REPL     uid=u2 来自 e2-p2 cmp=after items={'i001': 2} vv={'n2': 1, 'n1': 1}
+[n1] 18:28:07 DEDUP    uid=u2 收到重复消息 e2-p2，不重复合并
+[n1] 18:28:07 DEDUP    uid=u2 收到重复消息 e2-p2，不重复合并
+[n1] 18:28:07 RESET    cleared 1 keys，注入开关与迁移状态已复位
+[n1] 18:28:07 RESET    cleared 0 keys，注入开关与迁移状态已复位
+[n1] 18:28:07 CONFIG   updated {'push_timeout': 2.0, 'delay': 10.0, 'jitter': 0.0} -> {'n': 3, 'w': 2, 'r': 2}  faults={'delay': 10.0, 'jitter': 0.0, 'dup': 1, 'drop': 0.0, 'pause': 0.0, 'clock_offset': 0.0}
+[n1] 18:28:11 W-FAIL   uid=u3 i001+1 ack=1<W=2 本地已写但未达 quorum
+[n1] 18:28:11 CONFIG   updated {'delay': 0.0} -> {'n': 3, 'w': 2, 'r': 2}  faults={'delay': 0.0, 'jitter': 0.0, 'dup': 1, 'drop': 0.0, 'pause': 0.0, 'clock_offset': 0.0}
+[n1] 18:28:11 ADD      uid=u3 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:22 RESET    cleared 1 keys，注入开关与迁移状态已复位
+[n1] 18:28:22 RESET    cleared 0 keys，注入开关与迁移状态已复位
+[n1] 18:28:22 ADD      uid=u4 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:24 ADD      uid=u4 i001+1 ack=2 items={'i001': 2} vv={'n1': 2} failed=['n2']
+[n1] 18:28:26 RESET    cleared 1 keys，注入开关与迁移状态已复位
+[n1] 18:28:26 RESET    cleared 0 keys，注入开关与迁移状态已复位
+[n1] 18:28:26 ADD      uid=u5a i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:26 REPL     uid=u5a 来自 e5-u5a-2 cmp=after items={'i001': 2} vv={'n2': 1, 'n1': 1}
+[n1] 18:28:26 ADD      uid=u5b i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:26 REPL     uid=u5b 来自 e5-u5b-2 cmp=after items={'i001': 2} vv={'n2': 1, 'n1': 1}
+[n1] 18:28:26 ADD      uid=u5c i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:26 REPL     uid=u5c 来自 e5-u5c-2 cmp=after items={'i001': 2} vv={'n2': 1, 'n1': 1}
+[n1] 18:28:26 ADD      uid=u5d i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:26 REPL     uid=u5d 来自 e5-u5d-2 cmp=after items={'i001': 2} vv={'n2': 1, 'n1': 1}
+[n1] 18:28:32 RESET    cleared 4 keys，注入开关与迁移状态已复位
+[n1] 18:28:32 RESET    cleared 0 keys，注入开关与迁移状态已复位
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 4} vv={'n1': 4}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 5} vv={'n1': 5}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 6} vv={'n1': 6}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 7} vv={'n1': 7}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 8} vv={'n1': 8}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 9} vv={'n1': 9}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 10} vv={'n1': 10}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 11} vv={'n1': 11}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 12} vv={'n1': 12}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 13} vv={'n1': 13}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 14} vv={'n1': 14}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 15} vv={'n1': 15}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 16} vv={'n1': 16}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 17} vv={'n1': 17}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 18} vv={'n1': 18}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 19} vv={'n1': 19}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 20} vv={'n1': 20}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 21} vv={'n1': 21}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 22} vv={'n1': 22}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 23} vv={'n1': 23}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 24} vv={'n1': 24}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 25} vv={'n1': 25}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 26} vv={'n1': 26}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 27} vv={'n1': 27}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 28} vv={'n1': 28}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 29} vv={'n1': 29}
+[n1] 18:28:32 ADD      uid=hot i001+1 ack=3 items={'i001': 30} vv={'n1': 30}
+[n1] 18:28:32 ADD      uid=sp0 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=sp2 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=sp1 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=sp3 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=sp4 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=sp5 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=sp6 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=sp7 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=sp8 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=sp9 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:32 ADD      uid=sp0 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=sp2 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=sp1 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=sp3 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=sp4 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=sp5 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=sp6 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=sp7 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=sp8 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=sp9 i001+1 ack=3 items={'i001': 2} vv={'n1': 2}
+[n1] 18:28:32 ADD      uid=sp0 i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 ADD      uid=sp2 i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 ADD      uid=sp1 i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 ADD      uid=sp3 i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 ADD      uid=sp4 i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 ADD      uid=sp6 i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 ADD      uid=sp5 i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 ADD      uid=sp7 i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 ADD      uid=sp8 i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 ADD      uid=sp9 i001+1 ack=3 items={'i001': 3} vv={'n1': 3}
+[n1] 18:28:32 RESET    cleared 11 keys，注入开关与迁移状态已复位
+[n1] 18:28:32 RESET    cleared 0 keys，注入开关与迁移状态已复位
+[n1] 18:28:32 ADD      uid=u7 i001+1 ack=3 items={'i001': 1} vv={'n1': 1}
+[n1] 18:28:33 REPL     uid=u7 来自 e7-B cmp=after items={'i001': 2} vv={'n3': 1, 'n1': 1}
+[n1] 18:28:33 CAS-FWD  uid=u7 非归属节点，转给 n3
+[n1] 18:28:33 RESET    cleared 1 keys，注入开关与迁移状态已复位
+[n1] 18:28:33 RESET    cleared 0 keys，注入开关与迁移状态已复位
+[n1] 18:28:33 REPL     uid=u8 来自 e8-a cmp=after items={'i001': 1} vv={'n2': 1}
+[n1] 18:28:33 RESET    cleared 1 keys，注入开关与迁移状态已复位
+[n1] 18:28:33 RESET    cleared 0 keys，注入开关与迁移状态已复位
+[n1] 18:28:33 CONFIG   updated {'push_timeout': 2.0, 'delay': 6.0} -> {'n': 3, 'w': 2, 'r': 2}  faults={'delay': 6.0, 'jitter': 0.0, 'dup': 1, 'drop': 0.0, 'pause': 0.0, 'clock_offset': 0.0}
+[n1] 18:28:37 W-FAIL   uid=u9 i001+1 ack=1<W=2 本地已写但未达 quorum
+[n1] 18:28:41 CONFIG   updated {'push_timeout': 2.0, 'delay': 0.0} -> {'n': 3, 'w': 2, 'r': 2}  faults={'delay': 0.0, 'jitter': 0.0, 'dup': 1, 'drop': 0.0, 'pause': 0.0, 'clock_offset': 0.0}
+[n1] 18:28:41 DEDUP    uid=u9 msg_id=lost-1795948113398-e46dfb 重复请求，不重复生效；重新推一次 ack=3

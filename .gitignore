@@ -1,0 +1,34 @@
+# 运行期数据：每个节点自己写的预写日志，内容随实验变化
+cart-demo/data/
+
+# 打包产物：由 handoff 与源码生成，不入库
+dist/
+
+# 证据只保留报告与记录表引用的那一批，
+# 其余是反复重跑产生的历史批次，图册已内嵌图片，不需要原图
+cart-demo/evidence/*
+!cart-demo/evidence/records_20261129_182753.csv
+!cart-demo/evidence/runall_20261129_182753.txt
+!cart-demo/evidence/control_w1_20261129_154045.txt
+!cart-demo/evidence/logs_20261129_182753/
+!cart-demo/evidence/logs_20261129_182753/**
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# 报告生成的中间产物（管线目录，含字体与临时 HTML）
+output/
+
+# 报告初稿：内容已合并进《分布式购物车存储实验报告.md》，不重复入库
+报告_初稿_一至四章.md
+报告_初稿_五至七章.md
+
+# 工具目录
+.workbuddy/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
