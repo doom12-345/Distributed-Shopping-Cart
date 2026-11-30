@@ -260,14 +260,14 @@ def render(tag, prediction, data, ts, read_node=None, read_res=None):
     if len(vals) < 2:
         verdict, color = "可用节点不足两个，无法比较一致性", BAD
     elif all(v == vals[0] for v in vals):
-        verdict, color = f"{len(vals)} 个在线节点完全一致（items / vv / cnt 三项都相同）", GOOD
+        verdict, color = f"{len(vals)} 个在线节点完全一致，items vv cnt 三项相同", GOOD
     else:
         diffs = []
         for key in ("items", "vv", "cnt"):
             uniq = {str(v[key]) for v in vals}
             if len(uniq) > 1:
                 diffs.append(key)
-        verdict, color = f"不一致，差异字段：{'、'.join(diffs)}", BAD
+        verdict, color = f"不一致，差异在 {' '.join(diffs)}", BAD
 
     d.rectangle([40, 413, 44, 433], fill=color)
     d.text((104, 413), verdict, font=f_foot, fill=color)
@@ -281,20 +281,20 @@ def render(tag, prediction, data, ts, read_node=None, read_res=None):
         for n, m in mig:
             if m.get("active") or m.get("dirty"):
                 parts.append(
-                    f"{n} ready=False（已迁 {m.get('done', 0)}/{m.get('total') or '?'}）"
+                    f"{n} ready=False 已迁 {m.get('done', 0)}/{m.get('total') or '?'}"
                 )
             else:
                 parts.append(f"{n} ready=True")
         line = "就绪状态：" + "    ".join(parts)
     elif read_res is not None and "__error__" not in read_res:
         line = (
-            f"从 {read_node} 读一次 → sources={read_res.get('sources')}  "
+            f"从 {read_node} 读一次  sources={read_res.get('sources')}  "
             f"repaired={read_res.get('repaired')}  quorum_ok={read_res.get('quorum_ok')}"
         )
     elif len(vals) < 3:
-        line = "提示：不可达节点恢复后，任一副本被读一次即可自动追平（读修复，Step 5）。"
+        line = "不可达节点恢复后，任一副本被读一次即自动追平"
     else:
-        line = "采集方式：只读 /debug/state，不触发读修复。"
+        line = "只读 /debug/state，不触发读修复"
     d.text((104, 442), line, font=f_sub, fill=MUTED)
 
     os.makedirs(OUT_DIR, exist_ok=True)

@@ -57,10 +57,10 @@ def say(s=""):
 
 
 def head(eid, title, predict):
-    say("=" * 68)
+    say("=" * 60)
     say(f"{eid}  {title}")
-    say("=" * 68)
-    say(f"  [预测，注入前写死] {predict}")
+    say("=" * 60)
+    say(f"预期  {predict}")
     say("")
     return predict
 
@@ -87,7 +87,7 @@ def start_node(name):
         stderr=subprocess.STDOUT,
     )
     PROCS[name] = p
-    say(f"  [进程] 启动 {name} (pid={p.pid}, port={PORTS[name]})")
+    say(f"  启动 {name}  pid={p.pid}  port={PORTS[name]}")
     return p
 
 
@@ -111,7 +111,6 @@ def kill_node(name):
         except Exception:
             pass
     PROCS[name] = None
-    say(f"  [进程] {name} 已被强制终止")
 
 
 def ensure_up(timeout=20):
@@ -176,11 +175,11 @@ def shoot(eid, tag, uid, predict):
         data = ev.collect()
         path, verdict = ev.render(tag, predict, data, ts)
     except Exception as e:
-        say(f"  [图] {tag} 生成失败：{type(e).__name__}: {e}")
+        say(f"  图 {tag} 生成失败  {type(e).__name__}  {e}")
         return None
     name = os.path.basename(path)
     PNGS.setdefault(eid, []).append(name)
-    say(f"  [图] {name}   图内判定：{verdict}")
+    say(f"  图 {name}  {verdict}")
     say("")
     return path
 
@@ -199,35 +198,36 @@ def emit(eid, scene, before, predict, action, window, actual, ok,
                    verdict, evid, cause)
     write_record(CSV_PATH, row)
     ROWS.append((eid, scene, verdict, actual))
-    say(f"  → 判定：{verdict}")
+    say(f"判定  {verdict}")
     say("")
     return ok
 
 
 # ---------------------------------------------------------------- E1
 def e1():
-    predict = "杀掉一个副本后，写入仍应成功（ack=2）；R=2 仍能读"
+    predict = "杀掉一个副本后写入仍成功 ack=2，R=2 仍能读"
     head("E1", "一个副本突然宕机", predict)
     c.reset()
 
     r0 = c.add("u1", ITEM, msg_id="e1-a", node="n1")
     before = f"三节点在线；{c.describe('u1')}"
-    say(f"  [1] 注入前：三节点在线，从 n1 加购 1 件 → HTTP {r0['http']} ack={r0['ack']}")
+    say(f"1. 基线  从 n1 加购 1 件  http={r0['http']} ack={r0['ack']}")
     say("")
 
     kill_node("n3")
     alive = c.probe()
-    say(f"  [2] 注入：杀掉 n3 进程 → 探活 {alive}")
+    up = ",".join(n for n, v in alive.items() if v)
+    say(f"2. 注入  杀掉 n3 进程  还活着 {up}")
     say("")
 
     r1 = c.add("u1", ITEM, msg_id="e1-b", node="n1")
     failed = [f.get("node") for f in r1["failed"]]
-    say(f"  [3] 再写一件：HTTP {r1['http']} ack={r1['ack']} failed={failed} items={r1['items']}")
+    say(f"3. 写入  再写 1 件  http={r1['http']} ack={r1['ack']} failed={failed} items={r1['items']}")
     say("")
     shoot("E1", "E1_n3_killed", "u1", predict)
 
     rd = c.read("u1", node="n1")
-    say(f"  [4] 读：items={rd['items']} sources={rd['sources']} quorum_ok={rd['quorum_ok']}")
+    say(f"4. 读取  items={rd['items']} 来源 {len(rd['sources'])} 份  quorum_ok={rd['quorum_ok']}")
     say("")
 
     ok = (r1["http"] == 200 and r1["ack"] == 2 and failed == ["n3"]
@@ -236,8 +236,8 @@ def e1():
               f"failed=[n3]；读取 sources={len(rd['sources'])} 份，quorum_ok={rd['quorum_ok']}，"
               f"items={rd['items']}")
 
+    say("5. 恢复  拉起 n3")
     ensure_up()
-    say(f"  [5] n3 已重启（供后续实验使用）")
     say("")
     return emit("E1", "一个副本突然宕机", before, predict,
                 "kill n3 进程（非 pause）", "写入 + 读取各一次", actual, ok,
@@ -246,7 +246,7 @@ def e1():
 
 # ---------------------------------------------------------------- E2
 def e2():
-    predict = "分区期间写入必须失败（ack=1→503）；恢复后同一消息发 3 次只生效 1 次"
+    predict = "分区期间写入必须失败 ack=1 返 503，恢复后同一消息发 3 次只生效 1 次"
     head("E2", "网络双向分区 + 消息重复发送三次", predict)
     c.reset()
 
@@ -254,26 +254,26 @@ def e2():
     c.config(drop=1.0, push_timeout=2)
     r1 = c.add("u2", ITEM, msg_id="e2-p1", node="n1")
     errs = sorted({f.get("error") for f in r1["failed"]})
-    say(f"  [1] 分区中写入：HTTP {r1['http']} ack={r1['ack']} failed={errs} items={r1['items']}")
+    say(f"1. 分区中写入  http={r1['http']} ack={r1['ack']} failed={errs} items={r1['items']}")
     per = {n: c.items_of(c.state(n), "u2") for n in c.ports}
-    say(f"  [2] 分区中三节点各自的数量：{per}")
-    say("      → n2/n3 上是空的，说明这条路真的断了，不是「推送失败但数据到了」")
+    say(f"2. 三节点各自数量  {per}")
+    say("   n2 和 n3 是空的，说明路真的断了，不是推送失败但数据到了")
     say("")
     shoot("E2", "E2_partition", "u2", predict)
 
     c.config(drop=0.0)
     rd = c.read("u2", node="n2")
-    say(f"  [3] 恢复后从 n2 读一次：items={rd['items']} repaired={rd['repaired']}")
+    say(f"3. 恢复后从 n2 读  items={rd['items']} repaired={rd['repaired']}")
     say("")
     shoot("E2", "E2_recovered", "u2", predict)
 
     c.config(dup=3)
     r2 = c.add("u2", ITEM, msg_id="e2-p2", node="n2")
-    say(f"  [4] dup=3 再写一件：HTTP {r2['http']} ack={r2['ack']} items={r2['items']}")
+    say(f"4. dup=3 再写 1 件  http={r2['http']} ack={r2['ack']} items={r2['items']}")
     per2 = {n: c.items_of(c.state(n), "u2") for n in c.ports}
     dedup = log_hits("DEDUP")
-    say(f"  [5] 最终三节点：{per2}")
-    say(f"      日志里的 DEDUP 次数：{dedup}（>0 说明重复消息真的到达过并被挡住）")
+    say(f"5. 三节点最终  {per2}")
+    say(f"   DEDUP 命中  {dedup}，重复消息真的到达过并被挡住")
     say("")
 
     want = {n: {ITEM: 2} for n in PORTS}
@@ -289,7 +289,7 @@ def e2():
 
 # ---------------------------------------------------------------- E3
 def e3():
-    predict = "延迟 10s > 超时 2s → 第一条 503；后发的先到；先发的迟到被判 stale，最终 2 件不回退"
+    predict = "延迟 10s 超过超时 2s 时第一条 503，后发的先到，先发的迟到判 stale，最终 2 件不回退"
     head("E3", "消息延迟 10 秒后乱序到达", predict)
     c.reset()
     c.config(delay=10, jitter=0, push_timeout=2)
@@ -308,11 +308,11 @@ def e3():
     c.config(delay=0)
 
     r2 = c.add("u3", ITEM, msg_id="e3-new", node="n1")
-    say(f"  [1] 第二条（快，delay 已清零）：HTTP {r2['http']} ack={r2['ack']} items={r2['items']}")
+    say(f"1. 后发的快消息  http={r2['http']} ack={r2['ack']} items={r2['items']}")
     t.join()
     r1 = holder["r"]
-    say(f"  [2] 第一条（慢，delay=10）：HTTP {r1['http']} ack={r1['ack']} 耗时 {r1['ms']}ms")
-    say("      两个对端都在睡，客户端 2 秒就放弃了")
+    say(f"2. 先发的慢消息  http={r1['http']} ack={r1['ack']} 耗时 {r1['ms']}ms")
+    say("   两个对端都在睡，客户端 2 秒就放弃")
     say("")
 
     # 观测窗口必须比"迟到消息醒来"更晚，否则会误判成偏差。
@@ -320,7 +320,7 @@ def e3():
     # 所以最早 t=10、最晚 t=12 才会处理并写 STALE 日志。
     # 这里直接等到 t_start+15 —— 数据在 4 秒就已经收敛了，
     # 用"数据收敛"当结束条件会让窗口在 4.6 秒就关掉，STALE 一条都抓不到。
-    say("  [3] 等迟到的消息在接收方醒来（t=0 / t=2 各到达一次，各睡 10 秒）…")
+    say("3. 等迟到的消息在接收方醒来")
     t_end = t_start + 15
     # 不做"见到第一条 STALE 就退出"：两个对端分别在 t=10 和 t=12 醒来，
     # 提前退出会漏掉第二条，报告里写"重复消息各被丢弃一次"就少一个数。
@@ -328,8 +328,8 @@ def e3():
         time.sleep(0.5)
     stale = log_hits("STALE")
     final = {n: c.items_of(c.state(n), "u3") for n in PORTS}
-    say(f"      三节点最终：{final}")
-    say(f"      日志里的 STALE 次数：{stale}（迟到那条被丢弃的证据）")
+    say(f"   三节点最终  {final}")
+    say(f"   STALE 命中  {stale}，迟到那条被丢弃")
     say("")
     shoot("E3", "E3_stale", "u3", predict)
 
@@ -346,34 +346,34 @@ def e3():
 
 # ---------------------------------------------------------------- E4
 def e4():
-    predict = "重启后内存是空的、但 WAL 能恢复宕机前数据；宕机期间的那条要靠读修复补"
+    predict = "重启后内存是空的，但 WAL 能恢复宕机前的数据，宕机期间那条要靠读修复补"
     head("E4", "节点重启后丢失内存状态", predict)
     c.reset()
 
     c.add("u4", ITEM, msg_id="e4-a", node="n1")
-    say(f"  [1] 先写 1 件：{ {n: c.items_of(c.state(n), 'u4') for n in PORTS} }")
+    say(f"1. 写入 1 件  { {n: c.items_of(c.state(n), 'u4') for n in PORTS} }")
     say("")
 
     kill_node("n2")
     c.add("u4", ITEM, msg_id="e4-b", node="n1")
-    say(f"  [2] n2 已死，期间再写 1 件（ack 应为 2）："
+    say(f"2. n2 已死，再写 1 件  "
         f"{ {n: c.items_of(c.state(n), 'u4') for n in ['n1', 'n3']} }")
     say("")
 
     start_node("n2")
     wait_up("n2")
     local = c.items_of(c.state("n2"), "u4")
-    say(f"  [3] n2 重启完成，它本地只有：{local}")
-    say("      1 件 = 宕机前那条（日志重放恢复的）；缺的那 1 件说明内存确实是空的")
+    say(f"3. n2 重启后本地只有  {local}")
+    say("   1 件是宕机前那条，日志重放回来的。缺的 1 件说明内存确实是空的")
     say("")
 
     rd = c.read("u4", node="n2")
     ok_c, el, snaps = c.wait_converge("u4", timeout=10)
     final = {n: c.items_of(s, "u4") for n, s in snaps.items()}
-    say(f"  [4] 从 n2 读一次：repaired={rd['repaired']} 收敛={ok_c} 用时 {el}s")
-    say(f"      三节点：{final}")
+    say(f"4. 从 n2 读一次  repaired={rd['repaired']} 收敛={ok_c} 用时 {el}s")
+    say(f"   三节点  {final}")
     repair = log_hits("REPAIR")
-    say(f"      日志里的 REPAIR 次数：{repair}")
+    say(f"   REPAIR 命中  {repair}")
     say("")
     shoot("E4", "E4_repair", "u4", predict)
 
@@ -389,8 +389,8 @@ def e4():
 
 # ---------------------------------------------------------------- E5
 def e5():
-    predict = ("迁移中 ready=false；搬到一半被杀后重启仍为 false 且记得已迁几个；"
-               "续传只拉剩下的；迁移期间读不受影响")
+    predict = ("迁移中就绪为假，搬到一半被杀后重启仍为假且记得已迁几个，"
+               "续传只拉剩下的，迁移期间读不受影响")
     head("E5", "新节点迁移到一半时宕机", predict)
     c.reset()
 
@@ -399,7 +399,7 @@ def e5():
         c.add(uid, ITEM, msg_id=f"e5-{uid}-1", node="n1")
         c.add(uid, ITEM, msg_id=f"e5-{uid}-2", node="n2")
     before = f"三节点在线，4 个购物车各 2 件；{c.describe('u5a')}"
-    say(f"  [1] 注入前：4 个购物车各 2 件，三节点一致")
+    say("1. 基线  4 个购物车各 2 件，三节点一致")
     say("")
 
     # 把 n3 变成全新副本：杀进程 + 删日志。只杀进程不够，日志还在就重放回来了。
@@ -412,19 +412,17 @@ def e5():
     if not wait_up("n3"):
         raise RuntimeError("n3 重启失败")
     h0 = c.health("n3")
-    say(f"  [2] 注入：n3 被杀且日志已删（{wiped}），重启后 keys={h0['keys']} ready={h0['ready']}")
-    say("      ready 仍为 true —— 空节点自己不知道自己缺数据，迁移必须由外部触发。")
-    say("      这是本次实现的边界，报告局限一节写明。")
+    say(f"2. 注入  n3 被杀，日志已删，重启后 keys={h0['keys']} ready={h0['ready']}")
+    say("   空节点不知道自己缺数据，ready 还是 true，迁移必须外部触发")
     say("")
 
     m = c.start_migration("n3", source="n1", batch=1, delay=0.9)
-    say(f"  [3] 触发迁移：HTTP {m['http']} 源 n1 每批 1 个 批间 0.9s（把窗口撑开）")
+    say(f"3. 触发迁移  http={m['http']} 源 n1 每批 1 个，批间 0.9s")
     say("")
     time.sleep(1.0)
     pr_mid = c.migration("n3")
     h_mid = c.health("n3")
-    say(f"  [4] 迁移中：alive={h_mid['alive']} ready={h_mid['ready']} "
-        f"已迁 {pr_mid['done']}/{pr_mid['total']}")
+    say(f"4. 迁移中  ready={h_mid['ready']} 已迁 {pr_mid['done']}/{pr_mid['total']}")
     say("")
 
     # 先拍图再读。读 /cart 会触发读修复，把这个节点缺的那份当场补上，
@@ -433,9 +431,9 @@ def e5():
     shoot("E5", "E5_mid_migration", "u5d", predict)
 
     rd_mid = c.read("u5a", node="n2")
-    say(f"  [5] 迁移期间从 n2 读 u5a：items={rd_mid['items']} "
-        f"sources={len(rd_mid['sources'])} 份 quorum_ok={rd_mid['quorum_ok']}")
-    say("      半个副本不影响读，因为 R=2 由另外两个完整副本凑齐")
+    say(f"5. 迁移期间从 n2 读 u5a  items={rd_mid['items']} "
+        f"来源 {len(rd_mid['sources'])} 份 quorum_ok={rd_mid['quorum_ok']}")
+    say("   半个副本不影响读，R=2 由另外两个完整副本凑齐")
     say("")
 
     # 等它真搬了几个再杀。杀早了是"没开始"，杀晚了是"已经搬完"，都必须避开。
@@ -447,7 +445,7 @@ def e5():
         time.sleep(0.1)
     done_kill = c.migration("n3")["done"]
     kill_node("n3")
-    say(f"  [6] 已迁 {done_kill} 个时强杀 n3（没有机会写收尾记录）")
+    say(f"6. 已迁 {done_kill} 个时强杀 n3，它没机会写收尾记录")
     say("")
 
     start_node("n3")
@@ -455,9 +453,9 @@ def e5():
         raise RuntimeError("n3 第二次重启失败")
     h1 = c.health("n3")
     pr_r = c.migration("n3")
-    say(f"  [7] n3 重启：ready={h1['ready']} 已迁={pr_r['done']} 目标={pr_r['total']} "
+    say(f"7. n3 重启  ready={h1['ready']} 已迁={pr_r['done']}/{pr_r['total']} "
         f"本地 keys={h1['keys']}")
-    say("      重启后没有把自己当成一个全新的空节点，而是知道自己没搬完")
+    say("   它知道自己没搬完，没把自己当成全新的空节点")
     say("")
     shoot("E5", "E5_restart_not_ready", "u5d", predict)
 
@@ -472,13 +470,13 @@ def e5():
         time.sleep(0.2)
     resume_secs = round(time.time() - t1, 2)
     h2 = c.health("n3")
-    say(f"  [8] 续传：HTTP {m2['http']} 只拉剩下的 {rest} 个，用时 {resume_secs}s，"
+    say(f"8. 续传  http={m2['http']} 只拉剩下的 {rest} 个，用时 {resume_secs}s，"
         f"ready={h2['ready']} keys={h2['keys']}")
     say("")
 
     ok_c, secs, snaps = c.wait_converge("u5d", timeout=10)
     per = {n: c.items_of(s, "u5d") for n, s in snaps.items()}
-    say(f"  [9] 三节点最终：{per} 一致={ok_c} 用时 {secs}s")
+    say(f"9. 三节点最终  {per} 一致={ok_c} 用时 {secs}s")
     say("")
     shoot("E5", "E5_migrated", "u5d", predict)
 
@@ -510,7 +508,7 @@ def e5():
 
 # ---------------------------------------------------------------- E6
 def e6():
-    predict = "一半请求压在同一个 key 上不能丢数；延迟会上升，但正确性不受影响"
+    predict = "一半请求压在同一个 key 上不能丢数，延迟会上升但正确性不受影响"
     head("E6", "某个 key 占据 50% 的请求", predict)
     c.reset()
 
@@ -545,13 +543,14 @@ def e6():
 
     n_hot = c.items_of(c.state("n1"), "hot")
     per_sp = {f"sp{i}": c.items_of(c.state("n1"), f"sp{i}") for i in range(10)}
-    say(f"  [1] 60 个并发请求：30 个打 uid=hot（占 50%），另 30 个分散到 10 个 uid")
-    say(f"      总耗时 {el:.2f}s，整体 p50={ms_all[len(ms_all)//2]:.0f}ms p95={p95(ms_all):.0f}ms")
-    say(f"  [2] hot 结果：{n_hot}（应为 30 件，一件不丢）")
-    say(f"      分散结果：每个 uid 应为 3 件 → {sorted({v.get(ITEM) for v in per_sp.values()})}")
+    say("1. 60 个并发，30 个打 uid=hot，另 30 个分散到 10 个 uid")
+    say(f"   总耗时 {el:.2f}s  整体 p50={ms_all[len(ms_all)//2]:.0f}ms  p95={p95(ms_all):.0f}ms")
+    say(f"2. hot 结果  {n_hot.get(ITEM, 0)} 件")
+    sp = sorted({v.get(ITEM) for v in per_sp.values()})
+    say(f"   分散结果  {'/'.join(str(x) for x in sp)} 件")
     say("")
-    say("      读法：加购的锁只覆盖本地写入（毫秒级），所以热点下延迟不会爆炸；")
-    say("            真正的单点在 CAS 的归属副本裁决，见 E7 的代价说明。")
+    say("   加购的锁只覆盖本地写入，热点下延迟不爆炸。")
+    say("   真正的单点在 CAS 的归属副本裁决，见 E7。")
     say("")
     shoot("E6", "E6_hot", "hot", predict)
 
@@ -569,12 +568,12 @@ def e6():
 
 # ---------------------------------------------------------------- E7
 def e7():
-    predict = "两个客户端同时 CAS：一个 200、一个 409，最终 2 件而不是 4"
+    predict = "两个客户端同时 CAS，一个 200 一个 409，最终 2 件而不是 4"
     head("E7", "两个客户端同时执行 CAS", predict)
     c.reset()
 
     c.add("u7", ITEM, msg_id="e7-init", node="n1")
-    say(f"  [1] 注入前：加购 1 件 → {c.items_of(c.state('n1'), 'u7')}")
+    say(f"1. 基线  加购 1 件  {c.items_of(c.state('n1'), 'u7')}")
     say("")
 
     res = []
@@ -591,19 +590,20 @@ def e7():
     for t in ths:
         t.join()
 
-    for r in sorted(res, key=lambda x: x["msg_id"]):
-        say(f"  [2] 客户端 {r['msg_id'][-1]}（入口 {r['node']}）：HTTP {r['http']} "
-            f"ok={r['ok']} reason={r['reason']} actual={r['actual']} from={r['from']} to={r['to']}")
+    for i, r in enumerate(sorted(res, key=lambda x: x["msg_id"]), 2):
+        say(f"{i}. 客户端 {r['msg_id'][-1]} 入口 {r['node']}  http={r['http']} "
+            f"actual={r['actual']} from={r['from']} to={r['to']}")
     codes = sorted(r["http"] for r in res)
-    say(f"      两个返回码：{codes}")
+    say(f"   两个返回码  {codes}")
     say("")
 
     final = {n: c.items_of(c.state(n), "u7") for n in PORTS}
-    say(f"  [3] 最终三节点：{final}（应为 2 件；若是 4 说明两边各写了一次，CAS 失效）")
+    say(f"4. 三节点最终  {final}")
+    say("   2 件才对，4 件说明两边各写了一次")
     say("")
 
     cas409 = log_hits("CAS-409")
-    say(f"      日志里的 CAS-409 次数：{cas409}")
+    say(f"   CAS-409 命中  {cas409}")
     say("")
     shoot("E7", "E7_cas", "u7", predict)
 
@@ -619,7 +619,7 @@ def e7():
 
 # ---------------------------------------------------------------- E8
 def e8():
-    predict = "n2 时间戳倒退 60s，但判定完全不变：旧消息照样被判 stale"
+    predict = "n2 时间戳倒退 60s，判定完全不变，旧消息照样判 stale"
     head("E8", "系统时间突然倒退一分钟", predict)
     c.reset()
 
@@ -630,21 +630,21 @@ def e8():
     ts1, ts2 = wal_last_ts("n1", "u8"), wal_last_ts("n2", "u8")
     # 保留一位小数：原始浮点是 59.99140453338623 这种，写进记录表很难看
     diff = round(ts2 - ts1, 1) if (ts1 and ts2) else None
-    say(f"  [1] 从 n2（时钟 -60s，即往回拨一分钟）加购：HTTP {r['http']} ack={r['ack']} vv={r['vv']}")
-    say(f"      同一条数据在两边 WAL 的时间戳：n1={ts1} n2={ts2} 差 {diff}s")
+    say(f"1. 从 n2 加购，n2 的时钟往回拨了 60 秒  http={r['http']} ack={r['ack']} vv={r['vv']}")
+    say(f"   同一条数据两边 WAL 的 ts  n1={ts1} n2={ts2} 差 {diff}s")
     say("")
 
     # 给 n2 发一条 vv 为空（即"我没有见过任何写入"）的旧消息，里面写着 5 件
     code, body, ms = c._req("n2", "POST", "/internal/replicate", {
         "uid": "u8", "cnt": {ITEM: {"n1": 5}}, "vv": {}, "msg_id": "e8-old",
     })
-    say(f"  [2] 给 n2 发一条 vv={{}} 的旧消息（声称有 5 件）：")
-    say(f"      → applied={body.get('applied')} reason={body.get('reason')} cmp={body.get('cmp')}")
+    say("2. 给 n2 发一条 vv 为空的旧消息，声称有 5 件")
+    say(f"   applied={body.get('applied')} reason={body.get('reason')} cmp={body.get('cmp')}")
     after = c.items_of(c.state("n2"), "u8")
-    say(f"      → n2 现在：{after}（那 5 件没被写进来）")
+    say(f"   n2 现在  {after}，那 5 件没被写进来")
     say("")
-    say("      回答「为什么不能用物理时钟」：时间戳倒退了 60 秒，判定一个字没变，")
-    say("      因为判新旧只比版本向量。想看「用时间戳会怎样」，跑 python lww_vs_vv.py")
+    say("   时间倒退了 60 秒，判定一个字没变，因为判新旧只比版本向量。")
+    say("   想看用时间戳会怎样，跑 python lww_vs_vv.py")
     say("")
     shoot("E8", "E8_clock", "u8", predict)
 
@@ -665,36 +665,36 @@ def e8():
 
 # ---------------------------------------------------------------- E9
 def e9():
-    predict = "客户端超时放弃，但服务端已落盘；用同一 msg_id 重试只生效一次"
+    predict = "客户端超时放弃，但服务端已落盘，用同一 msg_id 重试只生效一次"
     head("E9", "预写成功但响应在途中丢失", predict)
     c.reset()
 
     c.config(delay=6, push_timeout=2)
     mid = c.new_msg_id("lost")
-    say(f"  [1] delay=6 让服务端推送变慢；客户端把超时压到 0.4 秒先放弃")
+    say("1. 服务端推送变慢，客户端超时压到 0.4 秒先放弃")
     r1 = c.add("u9", ITEM, msg_id=mid, node="n1", timeout=0.4)
-    say(f"      msg_id={mid}")
-    say(f"      → 客户端看到：HTTP {r1['http']}（耗时 {r1['ms']}ms）—— 它没收到回包")
+    say(f"   msg_id={mid}")
+    say(f"   客户端看到 http={r1['http']} 耗时 {r1['ms']}ms，没收到回包")
     say("")
 
     # 等服务端把这次写做完：本地写是立刻的，推送要等超时
     time.sleep(2.0)
     local = c.items_of(c.state("n1"), "u9")
-    say(f"  [2] 但服务端的事实：n1 上 {local} —— 写其实已经发生了")
-    say("      「客户端失败」和「服务端没写」是两件事，这是实验 9 的全部意义")
+    say(f"2. 但 n1 上已经有 {local}，写其实发生了")
+    say("   客户端失败 和 服务端没写 是两件事")
     say("")
 
-    say("  [3] 等所有推送都结束，再恢复网络…")
+    say("3. 等推送全部结束，恢复网络")
     time.sleep(6)
     c.config(delay=0, push_timeout=2)
 
-    say("  [4] 客户端用**同一个** msg_id 重试（真实客户端就应该这么做）")
+    say("4. 客户端用同一个 msg_id 重试")
     r2 = c.add("u9", ITEM, msg_id=mid, node="n1")
-    say(f"      → HTTP {r2['http']} dedup={r2['dedup']} ack={r2['ack']} items={r2['items']}")
+    say(f"   http={r2['http']} dedup={r2['dedup']} ack={r2['ack']} items={r2['items']}")
     say("")
 
     final = {n: c.items_of(c.state(n), "u9") for n in PORTS}
-    say(f"  [5] 最终三节点：{final}（应为 1 件，不是 2）")
+    say(f"5. 三节点最终  {final}")
     say("")
     shoot("E9", "E9_retry", "u9", predict)
 
@@ -723,16 +723,15 @@ def main():
     # 0) 端口必须干净，否则脚本控制的不是它以为的那三个进程
     busy = [p for p in PORTS.values() if port_busy(p)]
     if busy:
-        print(f"端口 {busy} 已被占用。\n"
-              f"这通常是 start_all.bat 还开着。请把那三个窗口关掉再跑 ——\n"
-              f"本脚本要自己拉起节点，才能真的杀进程（E1、E4 必须）。")
+        print(f"端口 {busy} 被占用，多半是 start_all.bat 还开着。"
+              f"把那三个窗口关掉再跑，脚本要自己拉起节点才能真的杀进程。")
         return 2
 
-    say(f"九个实验自动执行   {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    say(f"节点：{PORTS}   目标商品：{ITEM}")
+    say(f"九个实验自动执行  {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    say(f"节点 {PORTS['n1']} {PORTS['n2']} {PORTS['n3']}   商品 {ITEM}")
     say("")
 
-    say("启动三个节点…")
+    say("启动三个节点")
     ensure_up()
     say("三个节点已就绪")
     say("")
@@ -748,7 +747,7 @@ def main():
         if not cases:
             print(f"没有匹配的实验编号：{only}（可用 E1–E9）")
             return 2
-        say(f"只跑：{[eid for eid, _ in cases]}")
+        say(f"只跑 {', '.join(eid for eid, _ in cases)}")
         say("")
 
     for eid, fn in cases:
@@ -758,37 +757,36 @@ def main():
             fn()
         except Exception as e:
             # 单个实验崩了不能带走全部结果：记一行偏差，继续往下跑
-            say(f"  [异常] {type(e).__name__}: {e}")
+            say(f"异常  {type(e).__name__}  {e}")
             emit(eid, "（执行异常，见过程日志）", "", "", "", "",
                  f"{type(e).__name__}: {e}", False, "脚本异常，需人工复核")
 
     # 汇总
-    say("=" * 68)
+    say("=" * 60)
     say("汇总")
-    say("=" * 68)
+    say("=" * 60)
     for eid, scene, verdict, actual in ROWS:
-        say(f"  {eid:<4}{verdict:<14}{scene}")
+        say(f"  {eid}  {verdict}  {scene}")
     ok_n = sum(1 for r in ROWS if r[2] == "符合")
     dev_n = sum(1 for r in ROWS if r[2] == "偏差")
     skip_n = sum(1 for r in ROWS if r[2].startswith("未实测"))
     say("")
-    say(f"  符合 {ok_n} / 偏差 {dev_n} / 未实测 {skip_n}  （共 {len(ROWS)} 项）")
+    say(f"  符合 {ok_n}  偏差 {dev_n}  未实测 {skip_n}")
     say("")
-    say(f"  记录表：{CSV_PATH}")
-    say(f"  过程日志：{os.path.join(BASE, LOGNAME)}")
-    say(f"  节点日志：{LOGDIR}")
+    say(f"  记录表    {CSV_PATH}")
+    say(f"  过程日志  {os.path.join(BASE, LOGNAME)}")
+    say(f"  节点日志  {LOGDIR}")
 
     # 收尾：关掉自己拉起的进程
     for n in PORTS:
         if PROCS.get(n) and PROCS[n].poll() is None:
             PROCS[n].kill()
     say("")
-    say("三个节点已关闭，端口已释放（你可以重新双击 start_all.bat 手动演示）")
+    say("三个节点已关闭，端口已释放")
 
     os.makedirs(EVIDENCE, exist_ok=True)
     with open(os.path.join(BASE, LOGNAME), "w", encoding="utf-8") as f:
         f.write("\n".join(LINES) + "\n")
-    print(f"\n已保存 {os.path.join(BASE, LOGNAME)}")
     return 0
 
 
